@@ -936,7 +936,7 @@ void blur_render_with_target(struct ky_scene_render_target *target,
     pixman_region32_t damaged_blur_region;
     pixman_region32_init(&damaged_blur_region);
     pixman_region32_intersect(&damaged_blur_region, &blur_region, options->clip);
-    if (pixman_region32_not_empty(&blur_region)) {
+    if (pixman_region32_not_empty(&damaged_blur_region)) {
         struct kywc_box buffer_cpy_box;
         get_copy_box(&blur_region, options->blur, &damaged_blur_region, &buffer_cpy_box);
         blur_render(target, options, &damaged_blur_region, &buffer_cpy_box);
@@ -947,7 +947,8 @@ void blur_render_with_target(struct ky_scene_render_target *target,
 
 static void node_for_each_blur_region(struct ky_scene_node *node,
                                       struct ky_scene_render_target *target, int lx, int ly,
-                                      struct blur_data *data, pixman_region32_t *half_expand_damage)
+                                      struct blur_data *data, pixman_region32_t *half_expand_damage,
+                                      pixman_region32_t *skipped)
 {
     if (!ky_scene_node_is_visible(node)) {
         return;
@@ -958,7 +959,7 @@ static void node_for_each_blur_region(struct ky_scene_node *node,
         struct ky_scene_node *child;
         wl_list_for_each_reverse(child, &tree->children, link) {
             node_for_each_blur_region(child, target, lx + child->x, ly + child->y, data,
-                                      half_expand_damage);
+                                      half_expand_damage, skipped);
         }
         return;
     }
@@ -1000,12 +1001,15 @@ static void node_for_each_blur_region(struct ky_scene_node *node,
      * region.
      * Avoiding blur tearing.
      */
+    pixman_region32_intersect_rect(&blur_region, &blur_region, target->logical.x,
+                                   target->logical.y, target->logical.width, target->logical.height);
     pixman_region32_t damaged;
     pixman_region32_init(&damaged);
     pixman_region32_intersect(&damaged, &blur_region, &target->damage);
     bool blur_damaged = pixman_region32_not_empty(&damaged);
     pixman_region32_fini(&damaged);
     if (!blur_damaged) {
+        pixman_region32_union(skipped, skipped, &blur_region);
         pixman_region32_fini(&blur_region);
         return;
     }
@@ -1026,6 +1030,23 @@ static void node_for_each_blur_region(struct ky_scene_node *node,
     /* blur region in damage, include expand region */
     pixman_region32_union(damage_blur, damage_blur, &blur_region);
     pixman_region32_fini(&blur_region);
+}
+
+static void expand_blur_damage(struct ky_scene_node *node, struct ky_scene_render_target *target,
+                               struct blur_data *data, pixman_region32_t *half_expand_damage)
+{
+    /* A lower window can expand damage into a blur skipped higher in the stack.
+     * Revisit only when that happens, before drawing any of the backdrops.
+     * Damage only grows, so each retry picks up at least one skipped region. */
+    pixman_region32_t skipped;
+    pixman_region32_init(&skipped);
+    do {
+        pixman_region32_clear(&skipped);
+        pixman_region32_clear(&data->current_output_data->damage_blur_region);
+        node_for_each_blur_region(node, target, 0, 0, data, half_expand_damage, &skipped);
+        pixman_region32_intersect(&skipped, &skipped, &target->damage);
+    } while (pixman_region32_not_empty(&skipped));
+    pixman_region32_fini(&skipped);
 }
 
 static bool blur_frame_render_begin(struct effect_entity *entity,
@@ -1059,14 +1080,13 @@ static bool blur_frame_render_begin(struct effect_entity *entity,
     }
 
     pixman_region32_clear(&output_data->unaffected_region);
-    pixman_region32_clear(&output_data->damage_blur_region);
 
     pixman_region32_t half_expand_damage;
     pixman_region32_init(&half_expand_damage);
     pixman_region32_copy(&half_expand_damage, &target->damage);
 
     struct ky_scene_node *node = &data->effect->scene->tree.node;
-    node_for_each_blur_region(node, target, 0, 0, data, &half_expand_damage);
+    expand_blur_damage(node, target, data, &half_expand_damage);
 
     /* the target must be output in render begin */
     pixman_region32_intersect_rect(&target->damage, &target->damage, target->logical.x,
