@@ -1,3 +1,10 @@
+flakewm (3.0.9-gxde5) UNRELEASED; urgency=medium
+
+  * 修复快速局部重绘时重叠背景可能采样到过期模糊内容的问题
+  * update-pkgver 现会同步 FreeBSD port 与 CMakeLists.txt 的 project(VERSION)
+
+ -- shenmo <shenmo@spark-app.store>  Fri, 25 Dec 2026 19:11:00 +0800
+
 flakewm (3.0.9-gxde4) UNRELEASED; urgency=medium
 
   * 锁屏期间忽略客户端的空闲抑制（zwp_idle_inhibit），解锁后恢复，
