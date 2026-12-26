@@ -66,6 +66,7 @@ Architecture: any
 Depends:
  ${shlibs:Depends},
  ${misc:Depends},
+ wireplumber,
 Description: flakewm
 
 Package: flakewm-client
