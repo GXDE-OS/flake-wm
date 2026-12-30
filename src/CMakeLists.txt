@@ -828,6 +828,18 @@ if(WLCOM_TEST_DBUS_RUN_SESSION AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(_headless_client "${PROJECT_SOURCE_DIR}/tests/run-headless-client.sh")
   set(_test_bus --config-file=${PROJECT_SOURCE_DIR}/tests/session-bus.conf)
 
+  if(WLCOM_WLR_LAYER_SHELL)
+    add_executable(layer-pointer-drag-test "${PROJECT_SOURCE_DIR}/tests/layer-pointer-drag.c")
+    target_compile_definitions(layer-pointer-drag-test PRIVATE _POSIX_C_SOURCE=200809L)
+    target_link_libraries(layer-pointer-drag-test PRIVATE wlcom-client-protocol-zwlr-layer-shell-v1
+      wlcom-client-protocol-xdg-shell wlcom-client-protocol-wlr-virtual-pointer-v1
+      PkgConfig::WAYLAND_CLIENT)
+    add_test(NAME layer-pointer-drag
+      COMMAND "${WLCOM_TEST_DBUS_RUN_SESSION}" ${_test_bus} -- sh "${_headless_client}"
+        "$<TARGET_FILE:flakewm>" pixman 0 - "$<TARGET_FILE:layer-pointer-drag-test>")
+    set_tests_properties(layer-pointer-drag PROPERTIES TIMEOUT 60)
+  endif()
+
   add_executable(scene-buffer-import-test "${PROJECT_SOURCE_DIR}/tests/scene-buffer-import.c")
   target_compile_definitions(scene-buffer-import-test PRIVATE _POSIX_C_SOURCE=200809L)
   target_link_libraries(scene-buffer-import-test PRIVATE wlcom-client-protocol-xdg-shell
