@@ -533,8 +533,19 @@ static bool layer_shell_hover(struct seat *seat, struct ky_scene_node *node, dou
         kywc_log(KYWC_DEBUG, "first hover surface %p (%f %f)", surface, x, y);
     }
 
+    if (hold) {
+        /* During a hold the cursor supplies layout coordinates, even over another surface. */
+        int lx, ly;
+        if (!surface || !ky_scene_node_coords(node, &lx, &ly)) {
+            return false;
+        }
+        x -= lx;
+        y -= ly;
+    }
+
     seat_notify_motion(seat, surface, time, x, y, first);
-    return false;
+    /* Keep pointer focus on the pressed surface until button release. */
+    return hold;
 }
 
 static void layer_shell_click(struct seat *seat, struct ky_scene_node *node, uint32_t button,
